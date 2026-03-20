@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import prisma from '@/lib/db';
 import { scheduleConfig, unscheduleConfig } from '@/lib/scheduler';
+import { joinChannel } from '@/lib/slack';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === 'GET') {
@@ -12,7 +13,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   if (req.method === 'POST') {
-    const { name, questions, schedule, channelId, channelName, participants, timezone } = req.body;
+    const { name, questions, schedule, channelId, channelName, participants, timezone, questionMode } = req.body;
     if (!name || !questions?.length || !schedule || !channelId || !participants?.length) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
@@ -25,10 +26,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         channelName: channelName || channelId,
         participants: JSON.stringify(participants),
         timezone: timezone || 'America/New_York',
+        questionMode: questionMode || 'one_by_one',
         active: true,
       },
     });
     scheduleConfig(standup.id, standup.schedule, standup.name);
+    await joinChannel(channelId);
     return res.status(201).json(standup);
   }
 

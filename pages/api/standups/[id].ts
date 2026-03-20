@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import prisma from '@/lib/db';
 import { scheduleConfig, unscheduleConfig } from '@/lib/scheduler';
 import { triggerStandupRun } from '@/lib/standup';
+import { joinChannel } from '@/lib/slack';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const { id } = req.query as { id: string };
@@ -22,7 +23,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   if (req.method === 'PUT') {
-    const { name, questions, schedule, channelId, channelName, participants, timezone, active } = req.body;
+    const { name, questions, schedule, channelId, channelName, participants, timezone, questionMode, active } = req.body;
     const standup = await prisma.standupConfig.update({
       where: { id },
       data: {
@@ -33,6 +34,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         ...(channelName && { channelName }),
         ...(participants && { participants: JSON.stringify(participants) }),
         ...(timezone && { timezone }),
+        ...(questionMode && { questionMode }),
         ...(typeof active === 'boolean' && { active }),
       },
     });
@@ -42,6 +44,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     } else {
       unscheduleConfig(standup.id);
     }
+
+    if (channelId) await joinChannel(channelId);
 
     return res.json(standup);
   }

@@ -38,9 +38,11 @@ export default function NewStandupPage() {
   const [scheduleTime, setScheduleTime] = useState('09:00');
   const [timeInput, setTimeInput] = useState('9');
   const [scheduleDays, setScheduleDays] = useState(['1', '2', '3', '4', '5']);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [channelId, setChannelId] = useState('');
   const [channelName, setChannelName] = useState('');
   const [participants, setParticipants] = useState<string[]>([]);
+  const [questionMode, setQuestionMode] = useState<'one_by_one' | 'all_at_once'>('one_by_one');
   const [participantSearch, setParticipantSearch] = useState('');
   const [importingChannel, setImportingChannel] = useState(false);
   const [timezone, setTimezone] = useState('America/New_York');
@@ -62,6 +64,13 @@ export default function NewStandupPage() {
 
   function removeQuestion(i: number) {
     setQuestions(questions.filter((_, idx) => idx !== i));
+  }
+
+  function moveQuestion(fromIndex: number, toIndex: number) {
+    const next = [...questions];
+    const [item] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, item);
+    setQuestions(next);
   }
 
   function toggleParticipant(id: string) {
@@ -89,6 +98,7 @@ export default function NewStandupPage() {
       body: JSON.stringify({
         name,
         questions: questions.filter(Boolean),
+        questionMode,
         schedule: buildCron(scheduleTime, scheduleDays),
         channelId,
         channelName,
@@ -262,7 +272,15 @@ export default function NewStandupPage() {
           </div>
           <div className="space-y-2">
             {questions.map((q, i) => (
-              <div key={i} className="flex items-center gap-2">
+              <div
+                key={i}
+                draggable
+                onDragStart={() => setDragIndex(i)}
+                onDragOver={(e) => { e.preventDefault(); if (dragIndex !== null && dragIndex !== i) { moveQuestion(dragIndex, i); setDragIndex(i); } }}
+                onDragEnd={() => setDragIndex(null)}
+                className={`flex items-center gap-2 rounded-lg transition-opacity ${dragIndex === i ? 'opacity-40' : ''}`}
+              >
+                <span className="cursor-grab text-gray-300 hover:text-gray-500 select-none px-0.5">⠿</span>
                 <span className="text-gray-400 text-sm w-5 text-right">{i + 1}.</span>
                 <input
                   type="text"
@@ -282,6 +300,29 @@ export default function NewStandupPage() {
                 )}
               </div>
             ))}
+          </div>
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <p className="text-sm font-medium text-gray-700 mb-2">Response style</p>
+            <div className="flex gap-2">
+              {([
+                { value: 'one_by_one', label: 'One question at a time', desc: 'Bot asks each question separately' },
+                { value: 'all_at_once', label: 'All at once', desc: 'All questions sent together, reply on separate lines' },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setQuestionMode(opt.value)}
+                  className={`flex-1 text-left px-3 py-2.5 rounded-lg border text-sm transition-colors ${
+                    questionMode === opt.value
+                      ? 'border-indigo-400 bg-indigo-50 text-indigo-800'
+                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <p className="font-medium">{opt.label}</p>
+                  <p className="text-xs text-gray-400 mt-0.5">{opt.desc}</p>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

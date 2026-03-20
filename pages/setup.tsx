@@ -106,7 +106,7 @@ npm run dev          # Start on http://localhost:3001`}
                 <li>Give it a name (e.g. &quot;Engineering Daily&quot;)</li>
                 <li>Set a <strong>time</strong> — type a number like <code className="bg-gray-100 px-1 rounded">9</code> and select AM or PM, then pick the days it runs</li>
                 <li>Choose a <strong>Timezone</strong></li>
-                <li>Select the <strong>Posting Channel</strong> — where the summary gets posted after everyone responds</li>
+                <li>Select the <strong>Posting Channel</strong> — where the summary gets posted after everyone responds. The bot will automatically join public channels. For private channels, manually invite it with <code className="bg-gray-100 px-1 rounded">/invite @botname</code></li>
                 <li>Edit or add <strong>Questions</strong> your team will be asked</li>
                 <li>Pick <strong>Participants</strong> — search by name, or click <em>Import from #channel</em> to pull everyone from the posting channel automatically</li>
                 <li>Click <strong>Create Standup</strong></li>

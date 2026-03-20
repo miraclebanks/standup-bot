@@ -20,6 +20,8 @@ export async function triggerStandupRun(configId: string): Promise<void> {
     data: { configId, status: 'running' },
   });
 
+  const allAtOnce = config.questionMode === 'all_at_once';
+
   for (const userId of participants) {
     const userName = await getUserName(userId);
     await prisma.standupResponse.create({
@@ -27,7 +29,15 @@ export async function triggerStandupRun(configId: string): Promise<void> {
     });
 
     try {
-      await sendDM(userId, `👋 Hey ${userName}! Time for your *${config.name}* standup.\n\n*${questions[0]}*`);
+      if (allAtOnce) {
+        const questionsText = questions.map((q, i) => `*${i + 1}. ${q}*`).join('\n');
+        await sendDM(
+          userId,
+          `👋 Hey ${userName}! Time for your *${config.name}* standup.\n\n${questionsText}\n\nReply with your answers on separate lines, one per question.`,
+        );
+      } else {
+        await sendDM(userId, `👋 Hey ${userName}! Time for your *${config.name}* standup.\n\n*${questions[0]}*`);
+      }
       await prisma.standupResponse.updateMany({
         where: { runId: run.id, userId },
         data: { status: 'in_progress' },
@@ -58,26 +68,37 @@ export async function handleUserReply(userId: string, text: string): Promise<voi
 
   const questions: string[] = JSON.parse(response.run.config.questions);
   const answers: Answer[] = JSON.parse(response.answers);
+  const allAtOnce = response.run.config.questionMode === 'all_at_once';
 
+  if (allAtOnce) {
+    // Parse each line as an answer to each question in order
+    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+    const newAnswers: Answer[] = questions.map((q, i) => ({
+      question: q,
+      answer: lines[i] ?? '',
+    }));
+    await prisma.standupResponse.update({
+      where: { id: response.id },
+      data: { answers: JSON.stringify(newAnswers), status: 'completed', submittedAt: new Date() },
+    });
+    await sendDM(userId, '✅ Thanks! Your standup has been submitted.');
+    await maybePostSummary(response.runId);
+    return;
+  }
+
+  // One-by-one mode
   answers.push({ question: questions[answers.length], answer: text });
 
   if (answers.length < questions.length) {
-    // More questions remain
     await prisma.standupResponse.update({
       where: { id: response.id },
       data: { answers: JSON.stringify(answers) },
     });
-    const nextQ = questions[answers.length];
-    await sendDM(userId, `*${nextQ}*`);
+    await sendDM(userId, `*${questions[answers.length]}*`);
   } else {
-    // All questions answered
     await prisma.standupResponse.update({
       where: { id: response.id },
-      data: {
-        answers: JSON.stringify(answers),
-        status: 'completed',
-        submittedAt: new Date(),
-      },
+      data: { answers: JSON.stringify(answers), status: 'completed', submittedAt: new Date() },
     });
     await sendDM(userId, '✅ Thanks! Your standup has been submitted.');
     await maybePostSummary(response.runId);

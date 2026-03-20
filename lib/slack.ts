@@ -51,6 +51,17 @@ export async function postSummary(
 }
 
 /**
+ * Join a channel so the bot can post to it.
+ */
+export async function joinChannel(channelId: string): Promise<void> {
+  try {
+    await slack.conversations.join({ channel: channelId });
+  } catch {
+    // Already a member or private channel — ignore
+  }
+}
+
+/**
  * Look up a Slack user's display name.
  */
 export async function getUserName(userId: string): Promise<string> {

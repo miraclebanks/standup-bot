@@ -4,6 +4,22 @@ import Link from 'next/link';
 import StatusBadge from '@/components/StatusBadge';
 import { DAYS, buildCron, parseCron, formatSchedule, to12h, to24h } from '@/lib/format';
 
+const TIMEZONES: { value: string; label: string }[] = [
+  { value: 'America/New_York',    label: 'EST/EDT — New York'    },
+  { value: 'America/Chicago',     label: 'CST/CDT — Chicago'     },
+  { value: 'America/Denver',      label: 'MST/MDT — Denver'      },
+  { value: 'America/Los_Angeles', label: 'PST/PDT — Los Angeles' },
+  { value: 'America/Vancouver',   label: 'PST/PDT — Vancouver'   },
+  { value: 'America/Toronto',     label: 'EST/EDT — Toronto'     },
+  { value: 'Europe/London',       label: 'GMT/BST — London'      },
+  { value: 'Europe/Paris',        label: 'CET/CEST — Paris'      },
+  { value: 'Europe/Berlin',       label: 'CET/CEST — Berlin'     },
+  { value: 'Asia/Tokyo',          label: 'JST — Tokyo'           },
+  { value: 'Asia/Singapore',      label: 'SGT — Singapore'       },
+  { value: 'Australia/Sydney',    label: 'AEST/AEDT — Sydney'    },
+  { value: 'UTC',                 label: 'UTC'                   },
+];
+
 type SlackUser = { id: string; name: string };
 type SlackChannel = { id: string; name: string };
 
@@ -16,6 +32,7 @@ type StandupConfig = {
   channelName: string;
   participants: string;
   timezone: string;
+  questionMode: string;
   active: boolean;
   runs: {
     id: string;
@@ -47,6 +64,9 @@ export default function StandupDetailPage() {
   const [importingChannel, setImportingChannel] = useState(false);
   const [editChannelName, setEditChannelName] = useState('');
   const [editParticipants, setEditParticipants] = useState<string[]>([]);
+  const [editTimezone, setEditTimezone] = useState('America/New_York');
+  const [editQuestionMode, setEditQuestionMode] = useState<'one_by_one' | 'all_at_once'>('one_by_one');
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -63,6 +83,8 @@ export default function StandupDetailPage() {
         setEditChannelId(data.channelId);
         setEditChannelName(data.channelName);
         setEditParticipants(JSON.parse(data.participants));
+        setEditTimezone(data.timezone);
+        setEditQuestionMode(data.questionMode as 'one_by_one' | 'all_at_once');
         setLoading(false);
       });
     fetch('/api/slack/users').then((r) => r.json()).then(setUsers).catch(() => {});
@@ -95,22 +117,31 @@ export default function StandupDetailPage() {
 
   async function saveEdit() {
     setSaving(true);
-    const res = await fetch(`/api/standups/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: editName,
-        schedule: buildCron(editTime, editDays),
-        questions: editQuestions.filter(Boolean),
-        channelId: editChannelId,
-        channelName: editChannelName,
-        participants: editParticipants,
-      }),
-    });
-    const updated = await res.json();
-    setStandup((prev) => prev ? { ...prev, ...updated, questions: updated.questions, participants: updated.participants } : prev);
-    setEditing(false);
-    setSaving(false);
+    try {
+      const res = await fetch(`/api/standups/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: editName,
+          schedule: buildCron(editTime, editDays),
+          questions: editQuestions.filter(Boolean),
+          channelId: editChannelId,
+          channelName: editChannelName,
+          participants: editParticipants,
+          timezone: editTimezone,
+          questionMode: editQuestionMode,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const updated = await res.json();
+      setStandup((prev) => prev ? { ...prev, ...updated, questions: updated.questions, participants: updated.participants } : prev);
+      setEditing(false);
+    } catch (err) {
+      console.error('Save failed:', err);
+      alert('Failed to save. Check the console for details.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   function cancelEdit() {
@@ -124,6 +155,8 @@ export default function StandupDetailPage() {
     setEditChannelId(standup.channelId);
     setEditChannelName(standup.channelName);
     setEditParticipants(JSON.parse(standup.participants));
+    setEditTimezone(standup.timezone);
+    setEditQuestionMode(standup.questionMode as 'one_by_one' | 'all_at_once');
     setEditing(false);
   }
 
@@ -284,7 +317,19 @@ export default function StandupDetailPage() {
           ) : (
             <p className="text-sm font-medium text-gray-900">{formatSchedule(standup.schedule)}</p>
           )}
-          <p className="text-xs text-gray-400 mt-1">{standup.timezone}</p>
+          {editing ? (
+            <select
+              value={editTimezone}
+              onChange={(e) => setEditTimezone(e.target.value)}
+              className="mt-1 w-full border border-gray-300 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              {TIMEZONES.map((tz) => (
+                <option key={tz.value} value={tz.value}>{tz.label}</option>
+              ))}
+            </select>
+          ) : (
+            <p className="text-xs text-gray-400 mt-1">{TIMEZONES.find((tz) => tz.value === standup.timezone)?.label ?? standup.timezone}</p>
+          )}
         </div>
 
         {/* Channel */}
@@ -324,7 +369,15 @@ export default function StandupDetailPage() {
           {editing ? (
             <div className="space-y-2">
               {editQuestions.map((q, i) => (
-                <div key={i} className="flex items-center gap-2">
+                <div
+                  key={i}
+                  draggable
+                  onDragStart={() => setDragIndex(i)}
+                  onDragOver={(e) => { e.preventDefault(); if (dragIndex !== null && dragIndex !== i) { const next = [...editQuestions]; const [item] = next.splice(dragIndex, 1); next.splice(i, 0, item); setEditQuestions(next); setDragIndex(i); } }}
+                  onDragEnd={() => setDragIndex(null)}
+                  className={`flex items-center gap-2 rounded-lg transition-opacity ${dragIndex === i ? 'opacity-40' : ''}`}
+                >
+                  <span className="cursor-grab text-gray-300 hover:text-gray-500 select-none px-0.5">⠿</span>
                   <span className="text-gray-400 text-sm w-5 text-right">{i + 1}.</span>
                   <input
                     type="text"
@@ -357,6 +410,31 @@ export default function StandupDetailPage() {
                 </li>
               ))}
             </ol>
+          )}
+          {editing && (
+            <div className="mt-4 pt-4 border-t border-gray-100">
+              <p className="text-sm font-medium text-gray-700 mb-2">Response style</p>
+              <div className="flex gap-2">
+                {([
+                  { value: 'one_by_one', label: 'One at a time', desc: 'Bot asks each question separately' },
+                  { value: 'all_at_once', label: 'All at once', desc: 'All questions sent together, reply on separate lines' },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setEditQuestionMode(opt.value)}
+                    className={`flex-1 text-left px-3 py-2.5 rounded-lg border text-sm transition-colors ${
+                      editQuestionMode === opt.value
+                        ? 'border-indigo-400 bg-indigo-50 text-indigo-800'
+                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                    }`}
+                  >
+                    <p className="font-medium">{opt.label}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">{opt.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
         </div>
 

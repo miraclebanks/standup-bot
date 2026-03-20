@@ -16,6 +16,7 @@ model StandupConfig {
   channelName  String   // Slack channel name (for display)
   participants String   // JSON: string[] of Slack user IDs
   timezone     String   @default("America/New_York")
+  questionMode String   @default("one_by_one") // one_by_one | all_at_once
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
