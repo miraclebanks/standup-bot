@@ -1,0 +1,47 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model StandupConfig {
+  id           String   @id @default(cuid())
+  name         String
+  questions    String   // JSON: string[]
+  schedule     String   // cron expression e.g. "0 9 * * 1-5"
+  channelId    String   // Slack channel ID to post summaries
+  channelName  String   // Slack channel name (for display)
+  participants String   // JSON: string[] of Slack user IDs
+  timezone     String   @default("America/New_York")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  runs StandupRun[]
+}
+
+model StandupRun {
+  id        String        @id @default(cuid())
+  configId  String
+  config    StandupConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+  runAt     DateTime      @default(now())
+  status    String        @default("running") // running | completed | partial
+  createdAt DateTime      @default(now())
+
+  responses StandupResponse[]
+}
+
+model StandupResponse {
+  id          String     @id @default(cuid())
+  runId       String
+  run         StandupRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  userId      String     // Slack user ID
+  userName    String     @default("")
+  answers     String     @default("[]") // JSON: {question: string, answer: string}[]
+  status      String     @default("pending") // pending | in_progress | completed | skipped
+  submittedAt DateTime?
+  createdAt   DateTime   @default(now())
+}

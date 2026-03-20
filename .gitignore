@@ -1,0 +1,9 @@
+.next/
+node_modules/
+*.db
+*.db-journal
+.env.local
+.env
+.server-build/
+node_modules/
+standup.db
